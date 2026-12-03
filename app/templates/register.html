@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Create an account</h1>
+<form method="post">
+  <p><label>First name<br><input name="first_name" required></label></p>
+  <p><label>Last name<br><input name="last_name" required></label></p>
+  <p><label>UP email<br>
+    <input type="email" name="email" placeholder="name@{{ domain }}" required></label></p>
+  <p><label>Password (at least 8 characters)<br>
+    <input type="password" name="password" minlength="8" required></label></p>
+  <p><label>Confirm password<br>
+    <input type="password" name="confirm_password" minlength="8" required></label></p>
+  <p><button type="submit">Register</button></p>
+</form>
+<p>Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
+{% endblock %}

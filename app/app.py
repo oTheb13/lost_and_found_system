@@ -1,22 +1,34 @@
 """LFMS bare-bones Flask app. Run: python app.py  ->  http://127.0.0.1:5000"""
 import os
+import re
 import uuid
 from datetime import datetime
 from functools import wraps
 
+import click
 import pymysql
 from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "dev-only-change-me")
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024          # 5 MB uploads
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 UPLOAD_DIR = os.path.join(app.root_path, "static", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 ALLOWED_EXT = {"png", "jpg", "jpeg", "gif", "webp"}
 app.teardown_appcontext(db.close_db)
+
+# ---- auth settings
+ALLOWED_EMAIL_DOMAIN = "up.edu.ph"          # only emails @up.edu.ph may register or log in
+ADMIN_ROLES = ("admin", "personnel")        # these roles log in at /admin/login only
+USER_ROLE = "student"                       # role given to self-registered accounts (must be a value of the app_user.role ENUM)
+MIN_PASSWORD_LEN = 8
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
+DUMMY_HASH = generate_password_hash("not-a-real-password")   # compared against when the email is unknown, so timing doesn't reveal which emails exist
 
 
 # ---------------------------------------------------------------- helpers
@@ -51,6 +63,22 @@ def lookups():
     )
 
 
+def clean_email(value):
+    """Trim + lower-case an email. Returns it only if it is well-formed AND in ALLOWED_EMAIL_DOMAIN, else None."""
+    email = (value or "").strip().lower()
+    if not EMAIL_RE.match(email) or email.rsplit("@", 1)[1] != ALLOWED_EMAIL_DOMAIN:
+        return None
+    return email
+
+
+def safe_next(default_endpoint):
+    """The ?next= URL if it is a local path (no open redirect), else the default page."""
+    nxt = request.args.get("next", "")
+    if nxt.startswith("/") and not nxt.startswith(("//", "/\\")):
+        return nxt
+    return url_for(default_endpoint)
+
+
 def login_required(f):
     @wraps(f)
     def wrapper(*a, **k):
@@ -64,8 +92,8 @@ def admin_required(f):
     @wraps(f)
     def wrapper(*a, **k):
         if not session.get("user_id"):
-            return redirect(url_for("login", next=request.path))
-        if session.get("role") not in ("admin", "personnel"):
+            return redirect(url_for("admin_login", next=request.path))
+        if session.get("role") not in ADMIN_ROLES:
             abort(403)
         return f(*a, **k)
     return wrapper
@@ -100,25 +128,101 @@ def not_found(e):
     return render_template("error.html", msg="Not found."), 404
 
 
-# ------------------------------------------------------- auth (DEV STUB)
-# Pick-a-user login so you can test every role. Replace with real login
-# (check password_hash with werkzeug.security) before any real use.
+# ------------------------------------------------------------------- auth
+def authenticate(email_raw, password, admin):
+    """Return the app_user row if the credentials are valid for this login page, else None.
+    admin=False -> only non-admin accounts; admin=True -> only admin/personnel accounts."""
+    email = clean_email(email_raw)
+    u = db.query("SELECT user_id, role, password_hash FROM app_user WHERE email=%s", (email,), one=True) if email else None
+    stored = u["password_hash"] if u and u["password_hash"] else None
+    try:
+        ok = check_password_hash(stored or DUMMY_HASH, password or "")
+    except ValueError:                           # placeholder/garbage in the password_hash column
+        ok = False
+    if not (u and stored and ok):
+        return None
+    if (u["role"] in ADMIN_ROLES) != admin:      # right password, wrong login page
+        return None
+    return u
+
+
+def do_login(admin):
+    if request.method == "POST":
+        u = authenticate(request.form.get("email"), request.form.get("password"), admin)
+        if u:
+            session.clear()                      # fresh session on login
+            session["user_id"], session["role"] = u["user_id"], u["role"]
+            return redirect(safe_next("admin" if admin else "index"))
+        flash("Invalid email or password.")      # same message for every failure on purpose
+    return render_template("admin_login.html" if admin else "login.html")
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    return do_login(admin=False)
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    return do_login(admin=True)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
     if request.method == "POST":
-        u = db.query("SELECT user_id, role FROM app_user WHERE user_id=%s", (request.form.get("user_id"),), one=True)
-        if u:
-            session["user_id"], session["role"] = u["user_id"], u["role"]
-            nxt = request.args.get("next", "")
-            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
-    users = db.query("SELECT user_id, first_name, last_name, role FROM app_user ORDER BY user_id")
-    return render_template("login.html", users=users)
+        f = request.form
+        first, last = f.get("first_name", "").strip(), f.get("last_name", "").strip()
+        email, pw = clean_email(f.get("email")), f.get("password", "")
+        if not first or not last:
+            flash("First and last name are required.")
+        elif not email:
+            flash(f"Please use a valid @{ALLOWED_EMAIL_DOMAIN} email address.")
+        elif len(pw) < MIN_PASSWORD_LEN:
+            flash(f"Password must be at least {MIN_PASSWORD_LEN} characters.")
+        elif pw != f.get("confirm_password", ""):
+            flash("Passwords do not match.")
+        elif db.query("SELECT 1 FROM app_user WHERE email=%s", (email,)):
+            flash("An account with that email already exists.")
+        else:
+            db.execute("INSERT INTO app_user (first_name, last_name, email, password_hash, role) VALUES (%s,%s,%s,%s,%s)",
+                       (first, last, email, generate_password_hash(pw), USER_ROLE))
+            db.commit()
+            flash("Account created. You can now log in.")
+            return redirect(url_for("login"))
+    return render_template("register.html", domain=ALLOWED_EMAIL_DOMAIN)
 
 
 @app.route("/logout")
 def logout():
     session.clear()
     return redirect(url_for("index"))
+
+
+@app.cli.command("create-account")
+@click.argument("email")
+@click.option("--role", default="admin", show_default=True,
+              type=click.Choice(["student", "faculty", "staff", "personnel", "admin"]))
+@click.option("--first-name", default="Admin", show_default=True)
+@click.option("--last-name", default="User", show_default=True)
+@click.password_option()
+def create_account(email, role, first_name, last_name, password):
+    """Create an account, or reset the password/role of an existing one.
+    Use this to make the first admin:  flask --app app.py create-account you@up.edu.ph"""
+    addr = clean_email(email)
+    if not addr:
+        raise click.ClickException(f"Email must be a valid @{ALLOWED_EMAIL_DOMAIN} address.")
+    if len(password) < MIN_PASSWORD_LEN:
+        raise click.ClickException(f"Password must be at least {MIN_PASSWORD_LEN} characters.")
+    pw_hash = generate_password_hash(password)
+    with app.test_request_context():             # db.get_db() reads the session, which needs a request context
+        if db.query("SELECT 1 FROM app_user WHERE email=%s", (addr,)):
+            db.execute("UPDATE app_user SET password_hash=%s, role=%s WHERE email=%s", (pw_hash, role, addr))
+            click.echo(f"Updated {addr} (role: {role}).")
+        else:
+            db.execute("INSERT INTO app_user (first_name, last_name, email, password_hash, role) VALUES (%s,%s,%s,%s,%s)",
+                       (first_name, last_name, addr, pw_hash, role))
+            click.echo(f"Created {addr} (role: {role}).")
+        db.commit()
 
 
 # ------------------------------------------- search + filtering (public)

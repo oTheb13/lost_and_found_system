@@ -1,7 +1,13 @@
-{% extends "base.html" %}{% block body %}
-<h2>Log in (dev mode)</h2>
-<p>Pick any seeded user to test that role. Real password login is a TODO.</p>
+{% extends "base.html" %}
+{% block body %}
+<h1>Log in</h1>
 <form method="post">
-  <select name="user_id">{% for u in users %}<option value="{{ u.user_id }}">{{ u.first_name }} {{ u.last_name }} ({{ u.role }})</option>{% endfor %}</select>
-  <button>Log in</button>
-</form>{% endblock %}
+  <p><label>UP email<br>
+    <input type="email" name="email" placeholder="name@up.edu.ph" required autofocus></label></p>
+  <p><label>Password<br>
+    <input type="password" name="password" required></label></p>
+  <p><button type="submit">Log in</button></p>
+</form>
+<p>No account yet? <a href="{{ url_for('register') }}">Register</a></p>
+<p><small>Staff? <a href="{{ url_for('admin_login') }}">Admin login</a></small></p>
+{% endblock %}

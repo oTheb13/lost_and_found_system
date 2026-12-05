@@ -1,16 +1,22 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}Create an account{% endblock %}
 {% block body %}
-<h1>Create an account</h1>
-<form method="post">
-  <p><label>First name<br><input name="first_name" required></label></p>
-  <p><label>Last name<br><input name="last_name" required></label></p>
-  <p><label>UP email<br>
-    <input type="email" name="email" placeholder="name@{{ domain }}" required></label></p>
-  <p><label>Password (at least 8 characters)<br>
-    <input type="password" name="password" minlength="8" required></label></p>
-  <p><label>Confirm password<br>
-    <input type="password" name="confirm_password" minlength="8" required></label></p>
-  <p><button type="submit">Register</button></p>
-</form>
-<p>Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
+<div class="card center-card">
+  <img class="login-logo" src="{{ url_for('static', filename='img/balikup-wordmark.png') }}" alt="BalikUP">
+  <h2 style="text-align:center">Create an account</h2>
+  <form method="post">
+    <div class="form-row">
+      <div class="field"><label>First name</label><input name="first_name" required autofocus autocomplete="given-name"></div>
+      <div class="field"><label>Last name</label><input name="last_name" required autocomplete="family-name"></div>
+    </div>
+    <div class="field"><label>UP email <span class="hint">Only @{{ domain }} addresses</span></label><input type="email" name="email" placeholder="name@{{ domain }}" required autocomplete="username"></div>
+    <div class="form-row">
+      <div class="field"><label>Password <span class="hint">8+ characters</span></label><input type="password" name="password" minlength="8" required autocomplete="new-password"></div>
+      <div class="field"><label>Confirm password</label><input type="password" name="confirm_password" minlength="8" required autocomplete="new-password"></div>
+    </div>
+    <label class="show-pw"><input type="checkbox" data-show-password> Show passwords</label>
+    <button class="block">Register</button>
+  </form>
+  <p class="auth-alt">Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
+</div>
 {% endblock %}

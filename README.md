@@ -5,7 +5,8 @@ DS 187 Final Project. MySQL/MariaDB database + a bare-bones Flask app.
 ```
 lfms/
 ├─ db/            SQL scripts (schema, views, matching, triggers, seed) + build scripts
-├─ app/           Flask app (routes, templates, smoke test)
+├─ app/           Flask app (routes, templates, static/ CSS+JS+logo, smoke test, import_real_data.py)
+├─ data/          Cleaned office-logbook data (anonymized CSV; the full-names file stays local)
 ├─ README.md
 └─ .gitignore
 ```
@@ -43,6 +44,25 @@ lfms/
 
    It asks for a password twice (nothing shows as you type; minimum 8 characters). MySQL must be running. You should see `Created yourname@up.edu.ph (role: admin).`
 6. Open **http://127.0.0.1:5000**. Students and faculty click **Register**, then **Log in**. Admins log in at **http://127.0.0.1:5000/admin/login**.
+
+### Look and feel (BalikUP UI)
+
+The UI is hand-written, no framework: `app/static/style.css` (colors and fonts are variables at the top), `app/static/js/app.js` (filters, photo preview, confirmations), `app/static/js/zoom.js` (hover lens on cards) and `app/templates/` (all pages extend `base.html`; `_icons.html` and `_charts.html` are shared snippets). The font is Google Sans Flex (SIL Open Font License), shipped as `app/static/fonts/GoogleSansFlex.woff2`, so no internet is needed. To make the letters softer, raise `--rond-head` at the top of `style.css`. The "BalikUP" wordmark images are in `app/static/img/`.
+
+### Load the real logbook data (optional)
+
+`data/real_data_anonymized.csv` holds the cleaned office logbook (claimed items, found items, lost reports) with names reduced to initials. To replace the sample data with it, with MySQL running, inside `app/`:
+
+```
+python import_real_data.py            # preview, writes nothing
+python import_real_data.py --apply    # asks you to type YES
+```
+
+`--apply` deletes every report, claim, match, notification and audit-log row and the sample users, then imports the logbook. Accounts created with `register` or `create-account` are kept, and re-running the import gives the same result. Logbook people become accounts that cannot log in. New places in the CSV (Atrium, Field, ...) are added to the `location` table.
+
+The full-names file is **not in Git** (`data/real_data.csv` is git-ignored because it holds real people's names). If you have it, put it in `data/` and the importer uses it automatically instead of the anonymized one. After importing, `smoke_test.py` will not pass because it expects the sample data: run `db\build.bat` first to get the sample data back.
+
+Notes: the logbook only records the day an item was claimed, so imported items show 0 hours to return, and the public Browse page lists only items that are still unclaimed.
 
 ### Accounts and login
 
@@ -124,7 +144,7 @@ Defaults match XAMPP. Override with environment variables if yours differ: `DB_H
 
   Then open a Pull Request on GitHub. One teammate reviews before merging.
 
-- Before every PR: run `db\build.bat`, then `python smoke_test.py` (inside `app/`). If either fails, don't merge. (The smoke test writes rows, so rebuild the DB afterwards to get clean sample data.)
+- Before every PR: run `db\build.bat`, then `python smoke_test.py` (inside `app/`). If either fails, don't merge. (The smoke test writes rows, and it needs the sample data, so rebuild the DB before and after; it logs in by writing the session, since real login needs a password.)
 - Pull often: `git checkout main && git pull`.
 - To avoid merge conflicts, tell the group chat before editing a file someone else is working in.
 - The app records who acted in the audit log by setting `@current_user_id` per connection (`app/db.py`). Keep that when adding routes. Code that runs outside a web request (like the `create-account` command) must wrap its database calls in `with app.test_request_context():`.
@@ -146,8 +166,8 @@ Defaults match XAMPP. Override with environment variables if yours differ: `DB_H
 ## Where to help (suggested split)
 
 - **Auth extras**: email verification (confirmation link), password reset, login rate limiting, CSRF protection. (Real login, registration, separate admin login, and the `@up.edu.ph` restriction are done.)
-- **UI**: styling and nicer templates in `app/templates/`.
-- **Admin extras**: manage users/reports/claims; auto-reject other pending claims when one is approved.
+- **UI**: done (BalikUP card-grid redesign). Open: a public item name for found items, a real 404 for photos, accessibility pass.
+- **Admin extras**: manage users/reports/claims. (Approving a claim now auto-rejects the other pending claims on that item.)
 - **Database**: add `released_by_admin_id` to `claim`, a public `item_name` for found items, more indexes and EXPLAIN checks.
 - **Docs and demo**: final report, slides, ERD updates.
 

@@ -6,3 +6,6 @@ app/static/uploads/
 *.log
 .DS_Store
 .vscode/
+
+# real names from the office logbook stay local (use data/real_data_anonymized.csv for sharing)
+data/real_data.csv

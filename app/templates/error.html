@@ -1,1 +1,10 @@
-{% extends "base.html" %}{% block body %}<h2>Oops</h2><p>{{ msg }}</p>{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}Something went wrong{% endblock %}
+{% block body %}
+<div class="card err-card">
+  {{ icon('alert',44) }}
+  <h2>Something went wrong</h2>
+  <p>{{ msg }}</p>
+  <a class="btn" href="{{ url_for('index') }}">Back to browse</a>
+</div>
+{% endblock %}

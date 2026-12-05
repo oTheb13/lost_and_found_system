@@ -1,0 +1,5 @@
+GoogleSansFlex.woff2 is Google Sans Flex (SIL Open Font License 1.1, https://openfontlicense.org),
+converted to WOFF2 and trimmed to Latin letters, digits and punctuation (about 140 KB instead of 4 MB).
+It keeps three variable axes: weight (300-800), optical size and roundness (ROND).
+
+Maragsa: drop Maragsa.otf (or .ttf / .woff2) here if you want it for the logo text. It is optional.

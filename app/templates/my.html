@@ -1,25 +1,54 @@
-{% extends "base.html" %}{% block body %}
-<h2>Notifications</h2>
-<ul>{% for n in notes %}<li>{{ '' if n.is_read else '🔔 ' }}{{ n.message }} <small>({{ n.created_at }})</small></li>{% else %}<li>None yet.</li>{% endfor %}</ul>
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}My items{% endblock %}
+{% block body %}
+<div class="page-head"><h1>My items</h1><p>Hi {{ me.first_name }}. Here's what is happening with your reports and claims.</p></div>
 
-<h2>Possible matches for my lost items</h2>
-<table><tr><th>My lost item</th><th>Found item</th><th>Score</th><th></th></tr>
-{% for m in matches %}<tr><td>{{ m.item_name }}</td>
-  <td><a href="{{ url_for('found_detail', found_id=m.found_id) }}">{{ m.category_name }} at {{ m.location_name }} ({{ m.date_found }})</a></td>
-  <td>{{ m.match_score }}</td>
-  <td><form class="inline" method="post" action="{{ url_for('match_action', match_id=m.match_id, action='confirm') }}"><button>Looks right</button></form>
-      <form class="inline" method="post" action="{{ url_for('match_action', match_id=m.match_id, action='dismiss') }}"><button>Not mine</button></form></td></tr>
-{% else %}<tr><td colspan="4">No suggestions yet.</td></tr>{% endfor %}</table>
+<div class="tiles">
+  <a class="card tile" data-zoom href="#matches"><b>{{ matches|length }}</b><span>Suggested matches</span></a>
+  <a class="card tile" data-zoom href="#lost"><b>{{ lost|length }}</b><span>My lost reports</span></a>
+  <a class="card tile" data-zoom href="#found"><b>{{ found|length }}</b><span>Items I found</span></a>
+  <a class="card tile" data-zoom href="#claims"><b>{{ claims|length }}</b><span>My claims</span></a>
+</div>
 
-<h2>My lost reports</h2>
-<table><tr><th>#</th><th>Item</th><th>Date lost</th><th>Status</th></tr>
-{% for r in lost %}<tr><td>{{ r.lost_id }}</td><td>{{ r.item_name }}</td><td>{{ r.date_lost }}</td><td>{{ r.status }}</td></tr>{% else %}<tr><td colspan="4">None.</td></tr>{% endfor %}</table>
+<section class="block grid-2" style="align-items:start">
+  <div class="card">
+    <h3>{{ icon('bell') }} Notifications</h3>
+    <ul class="notes">{% for n in notes %}<li class="{{ '' if n.is_read else 'unread' }}"><span class="dot"></span><span>{{ n.message }}<br><small>{{ n.created_at|ago }}</small></span></li>{% else %}<li class="muted">Nothing new. You'll see match and claim updates here.</li>{% endfor %}</ul>
+  </div>
+  <div class="card" id="matches">
+    <h3>Possible matches for my lost items</h3>
+    {% for m in matches %}
+    <div class="match">
+      <small>For your {{ m.item_name }}</small><br>
+      <a href="{{ url_for('found_detail', found_id=m.found_id) }}"><b>{{ m.category_name }}</b> at {{ m.location_name }}</a> <small>found {{ m.date_found|ago }}</small>
+      <div class="row">
+        <span class="match-score">{{ m.match_score }}</span><span class="bar" title="Match score"><i style="width:{{ [m.match_score|float, 100]|min }}%"></i></span>
+        <form class="inline" method="post" action="{{ url_for('match_action', match_id=m.match_id, action='confirm') }}"><button class="good small">Looks right</button></form>
+        <form class="inline" method="post" action="{{ url_for('match_action', match_id=m.match_id, action='dismiss') }}"><button class="ghost small">Not mine</button></form>
+      </div>
+    </div>
+    {% else %}<p class="muted">No suggestions yet. New found reports are checked against your lost items automatically.</p>{% endfor %}
+  </div>
+</section>
 
-<h2>Items I found</h2>
-<table><tr><th>#</th><th>Category</th><th>Date found</th><th>Status</th></tr>
-{% for r in found %}<tr><td>{{ r.found_id }}</td><td>{{ r.category_name }}</td><td>{{ r.date_found }}</td><td>{{ r.status }}</td></tr>{% else %}<tr><td colspan="4">None.</td></tr>{% endfor %}</table>
+<section class="block" id="lost"><h2>My lost reports <span class="count">{{ lost|length }}</span></h2>
+<div class="table-wrap"><table><tr><th>#</th><th>Item</th><th>Date lost</th><th>Status</th></tr>
+{% for r in lost %}<tr><td>{{ r.lost_id }}</td><td><b>{{ r.item_name }}</b></td><td>{{ r.date_lost|nicedate }}</td><td><span class="chip chip-{{ r.status|lower }}">{{ r.status }}</span></td></tr>
+{% else %}<tr><td colspan="4" class="none">None yet. <a href="{{ url_for('lost_new') }}">Report a lost item</a></td></tr>{% endfor %}</table></div></section>
 
-<h2>My claims</h2>
-<table><tr><th>#</th><th>Found item</th><th>Status</th><th>Submitted</th><th>Released</th></tr>
-{% for c in claims %}<tr><td>{{ c.claim_id }}</td><td>#{{ c.found_id }}</td><td>{{ c.status }}</td><td>{{ c.claimed_at }}</td><td>{{ c.released_at or '—' }}</td></tr>{% else %}<tr><td colspan="5">None.</td></tr>{% endfor %}</table>
+<section class="block" id="found"><h2>Items I found <span class="count">{{ found|length }}</span></h2>
+<div class="table-wrap"><table><tr><th>#</th><th>Category</th><th>Date found</th><th>Status</th></tr>
+{% for r in found %}<tr><td>{{ r.found_id }}</td><td><b>{{ r.category_name }}</b></td><td>{{ r.date_found|nicedate }}</td><td><span class="chip chip-{{ r.status|lower }}">{{ r.status }}</span></td></tr>
+{% else %}<tr><td colspan="4" class="none">None yet. <a href="{{ url_for('found_new') }}">Report a found item</a></td></tr>{% endfor %}</table></div></section>
+
+<section class="block" id="claims"><h2>My claims <span class="count">{{ claims|length }}</span></h2>
+<div class="table-wrap"><table><tr><th>#</th><th>Found item</th><th>Status</th><th>What's next</th><th>Submitted</th></tr>
+{% for c in claims %}<tr><td>{{ c.claim_id }}</td><td><a href="{{ url_for('found_detail', found_id=c.found_id) }}">#{{ c.found_id }}</a></td>
+<td><span class="chip chip-{{ c.status|lower }}">{{ c.status }}</span></td>
+<td>{% if c.status=='Pending' %}Waiting for an administrator to review.
+{% elif c.status=='Approved' and not c.released_at %}Approved. Collect it at the office.
+{% elif c.status=='Approved' %}Released {{ c.released_at|nicedate }}.
+{% else %}Not approved. Check the answers you gave.{% endif %}</td>
+<td>{{ c.claimed_at|nicedate }}</td></tr>
+{% else %}<tr><td colspan="5" class="none">No claims yet. Open a found item from <a href="{{ url_for('index') }}">Browse</a> to claim it.</td></tr>{% endfor %}</table></div></section>
 {% endblock %}

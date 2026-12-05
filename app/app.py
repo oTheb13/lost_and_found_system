@@ -112,6 +112,54 @@ def inject_user():
     return {"me": me, "unread": n}
 
 
+def _as_dt(v):
+    if isinstance(v, datetime):
+        return v
+    try:
+        return datetime.strptime(str(v)[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+@app.template_filter("nicedate")
+def nicedate(v):
+    """datetime -> 'Nov 12, 2026 · 10:30 AM' (no leading zeros, works on Windows)."""
+    d = _as_dt(v)
+    if not d:
+        return v or "—"
+    return d.strftime("%b %d, %Y · %I:%M %p").replace(" 0", " ")
+
+
+@app.template_filter("ago")
+def ago(v):
+    """datetime -> '3 days ago'."""
+    d = _as_dt(v)
+    if not d:
+        return ""
+    secs = int((datetime.now() - d).total_seconds())
+    if secs < 0:
+        return "upcoming"
+    if secs < 60:
+        return "just now"
+    for size, name in ((86400 * 365, "year"), (86400 * 30, "month"), (86400, "day"), (3600, "hour"), (60, "minute")):
+        if secs >= size:
+            n = secs // size
+            return f"{n} {name}{'' if n == 1 else 's'} ago"
+
+
+@app.template_global()
+def qurl(drop=None, **over):
+    """Current URL with some query params changed. Resets paging unless page= is given.
+    qurl(kind='lost')  qurl(page=3)  qurl(drop='category')"""
+    args = request.args.to_dict()
+    if "page" not in over:
+        args.pop("page", None)
+    if drop:
+        args.pop(drop, None)
+    args.update(over)
+    return url_for(request.endpoint, **{k: v for k, v in args.items() if v not in (None, "")})
+
+
 @app.errorhandler(pymysql.err.IntegrityError)
 def bad_data(e):
     db.get_db().rollback()
@@ -153,7 +201,7 @@ def do_login(admin):
             session.clear()                      # fresh session on login
             session["user_id"], session["role"] = u["user_id"], u["role"]
             return redirect(safe_next("admin" if admin else "index"))
-        flash("Invalid email or password.")      # same message for every failure on purpose
+        flash("Invalid email or password.", "error")      # same message for every failure on purpose
     return render_template("admin_login.html" if admin else "login.html")
 
 
@@ -174,15 +222,15 @@ def register():
         first, last = f.get("first_name", "").strip(), f.get("last_name", "").strip()
         email, pw = clean_email(f.get("email")), f.get("password", "")
         if not first or not last:
-            flash("First and last name are required.")
+            flash("First and last name are required.", "error")
         elif not email:
-            flash(f"Please use a valid @{ALLOWED_EMAIL_DOMAIN} email address.")
+            flash(f"Please use a valid @{ALLOWED_EMAIL_DOMAIN} email address.", "error")
         elif len(pw) < MIN_PASSWORD_LEN:
-            flash(f"Password must be at least {MIN_PASSWORD_LEN} characters.")
+            flash(f"Password must be at least {MIN_PASSWORD_LEN} characters.", "error")
         elif pw != f.get("confirm_password", ""):
-            flash("Passwords do not match.")
+            flash("Passwords do not match.", "error")
         elif db.query("SELECT 1 FROM app_user WHERE email=%s", (email,)):
-            flash("An account with that email already exists.")
+            flash("An account with that email already exists.", "error")
         else:
             db.execute("INSERT INTO app_user (first_name, last_name, email, password_hash, role) VALUES (%s,%s,%s,%s,%s)",
                        (first, last, email, generate_password_hash(pw), USER_ROLE))
@@ -256,7 +304,15 @@ def index():
     if a.get("date_to"):
         sql += " AND event_date < DATE_ADD(%s, INTERVAL 1 DAY)"; args.append(a["date_to"])
     sql += " ORDER BY event_date DESC"
-    return render_template("index.html", items=db.query(sql, args), f=a, **lookups())
+    rows = db.query(sql, args)
+    if a.get("sort") == "oldest":
+        rows = list(reversed(rows))
+    per = 12
+    pages = max(1, -(-len(rows) // per))
+    page = min(max(1, request.args.get("page", 1, type=int)), pages)
+    stats = db.query("SELECT * FROM v_admin_summary", one=True)     # totals only, nothing private
+    return render_template("index.html", items=rows[(page - 1) * per:page * per], total=len(rows),
+                           page=page, pages=pages, per=per, stats=stats, f=a, **lookups())
 
 
 # --------------------------------------------------------- lost reports
@@ -267,7 +323,7 @@ def lost_new():
         f = request.form
         when = parse_dt(f.get("date_lost"))
         if not f.get("item_name", "").strip() or not when:
-            flash("Item name and a valid date are required.")
+            flash("Item name and a valid date are required.", "error")
         else:
             db.execute(
                 """INSERT INTO lost_report (user_id, category_id, location_id, item_name, description,
@@ -291,7 +347,7 @@ def found_new():
         f = request.form
         when = parse_dt(f.get("date_found"))
         if not when:
-            flash("A valid date is required.")
+            flash("A valid date is required.", "error")
         else:
             storage = f.get("storage_id") or None
             fid = db.execute(
@@ -320,7 +376,13 @@ def found_detail(found_id):
     mine = []
     if session.get("user_id"):
         mine = db.query("SELECT lost_id, item_name FROM lost_report WHERE user_id=%s AND status IN ('Lost','Matched')", (session["user_id"],))
-    return render_template("found_detail.html", item=item, questions=questions, mine=mine)
+    uid = session.get("user_id")
+    own = db.query("SELECT finder_user_id FROM found_report WHERE found_id=%s", (found_id,), one=True)
+    is_finder = bool(uid and own and own["finder_user_id"] == uid)
+    pending_mine = bool(uid and db.query(
+        "SELECT 1 FROM claim WHERE found_id=%s AND claimant_user_id=%s AND status='Pending'", (found_id, uid)))
+    return render_template("found_detail.html", item=item, questions=questions, mine=mine,
+                           is_finder=is_finder, pending_mine=pending_mine)
 
 
 @app.route("/found/<int:found_id>/claim", methods=["POST"])
@@ -332,13 +394,13 @@ def claim_submit(found_id):
         abort(404)
     back = redirect(url_for("found_detail", found_id=found_id))
     if item["finder_user_id"] == uid:
-        flash("You can't claim an item you reported as found."); return back
+        flash("You can't claim an item you reported as found.", "error"); return back
     if db.query("SELECT 1 FROM claim WHERE found_id=%s AND claimant_user_id=%s AND status='Pending'", (found_id, uid)):
-        flash("You already have a pending claim on this item."); return back
+        flash("You already have a pending claim on this item.", "error"); return back
     questions = db.query("SELECT question_id FROM verification_question WHERE found_id=%s", (found_id,))
     answers = {q["question_id"]: f.get(f"answer_{q['question_id']}", "").strip() for q in questions}
     if not f.get("proof", "").strip() or not all(answers.values()):
-        flash("Proof of ownership and all verification answers are required."); return back
+        flash("Proof of ownership and all verification answers are required.", "error"); return back
     lost_id = f.get("lost_id") or None
     if lost_id and not db.query("SELECT 1 FROM lost_report WHERE lost_id=%s AND user_id=%s", (lost_id, uid)):
         lost_id = None
@@ -436,23 +498,38 @@ def claim_decide(claim_id):
     claim = db.query("""SELECT cl.status, f.status AS found_status FROM claim cl
                         JOIN found_report f ON f.found_id=cl.found_id WHERE cl.claim_id=%s""", (claim_id,), one=True)
     if not claim or claim["status"] != "Pending":
-        flash("That claim is not pending.")
+        flash("That claim is not pending.", "error")
     elif decision == "Approved" and claim["found_status"] not in ("Reported", "Stored"):
-        flash("This item already has an approved claim.")
+        flash("This item already has an approved claim.", "error")
     else:
         db.execute("UPDATE claim SET status=%s, reviewed_by_admin_id=%s WHERE claim_id=%s",
                    (decision, session["user_id"], claim_id))
+        others = []
+        if decision == "Approved":
+            others = db.query("""SELECT o.claim_id FROM claim o JOIN claim me ON me.found_id=o.found_id
+                                 WHERE me.claim_id=%s AND o.claim_id<>%s AND o.status='Pending'""", (claim_id, claim_id))
+            for o in others:
+                db.execute("UPDATE claim SET status='Rejected', reviewed_by_admin_id=%s WHERE claim_id=%s",
+                           (session["user_id"], o["claim_id"]))
         db.commit()
-        flash(f"Claim {decision.lower()}.")
+        msg = f"Claim {decision.lower()}."
+        if others:
+            n = len(others)
+            msg += f" {n} other pending claim{'s' if n > 1 else ''} on this item {'were' if n > 1 else 'was'} rejected automatically."
+        flash(msg)
     return redirect(url_for("claim_review", claim_id=claim_id))
 
 
 @app.route("/admin/claim/<int:claim_id>/release", methods=["POST"])
 @admin_required
 def claim_release(claim_id):
-    n = db.execute("UPDATE claim SET released_at=NOW() WHERE claim_id=%s AND status='Approved' AND released_at IS NULL", (claim_id,))
+    ready = db.query("SELECT 1 FROM claim WHERE claim_id=%s AND status='Approved' AND released_at IS NULL", (claim_id,), one=True)
+    if not ready:
+        flash("Nothing to release for that claim.", "error")
+        return redirect(url_for("admin"))
+    db.execute("UPDATE claim SET released_at=NOW() WHERE claim_id=%s AND status='Approved' AND released_at IS NULL", (claim_id,))
     db.commit()
-    flash("Item released to owner." )
+    flash("Item released to owner.")
     return redirect(url_for("admin"))
 
 

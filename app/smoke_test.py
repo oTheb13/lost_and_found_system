@@ -6,8 +6,13 @@ import re
 from app import app
 
 
+ROLES = {1: "admin", 2: "student", 3: "student", 4: "faculty"}   # sample users from db/05_seed.sql
+
+
 def login(c, uid):
-    c.post("/login", data={"user_id": uid})
+    """Real login needs a password, so the test just writes the session like a logged-in browser would."""
+    with c.session_transaction() as sess:
+        sess["user_id"], sess["role"] = uid, ROLES[uid]
 
 
 def check(label, cond):

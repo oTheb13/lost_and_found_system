@@ -1,34 +1,69 @@
-{% extends "base.html" %}{% block body %}
-<h2>Dashboard</h2>
-<table><tr><th>Total lost</th><th>Total found</th><th>Unclaimed</th><th>Pending claims</th><th>Returned</th></tr>
-<tr><td>{{ summary.total_lost }}</td><td>{{ summary.total_found }}</td><td>{{ summary.unclaimed_items }}</td><td>{{ summary.pending_claims }}</td><td>{{ summary.returned_items }}</td></tr></table>
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_charts.html" import donut %}
+{% block title %}Admin{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Dashboard</h1><p>What needs attention and how recovery is going.</p></div>
 
-<h3>Pending claims</h3>
-<table><tr><th>Claim</th><th>Found item</th><th>Claimant</th><th>Submitted</th><th></th></tr>
-{% for c in pending %}<tr><td>#{{ c.claim_id }}</td><td>#{{ c.found_id }}</td><td>{{ c.claimant }}</td><td>{{ c.claimed_at }}</td><td><a href="{{ url_for('claim_review', claim_id=c.claim_id) }}">Review</a></td></tr>
-{% else %}<tr><td colspan="5">No pending claims.</td></tr>{% endfor %}</table>
+<div class="stats">
+  <div class="card stat" data-zoom><b>{{ summary.total_lost }}</b><span>Total lost</span></div>
+  <div class="card stat" data-zoom><b>{{ summary.total_found }}</b><span>Total found</span></div>
+  <div class="card stat" data-zoom><b>{{ summary.unclaimed_items }}</b><span>Unclaimed</span></div>
+  <div class="card stat attn" data-zoom><b>{{ summary.pending_claims }}</b><span>Pending claims</span></div>
+  <div class="card stat" data-zoom><b>{{ summary.returned_items }}</b><span>Returned</span></div>
+</div>
 
-<h3>Approved, waiting for release</h3>
-<table><tr><th>Claim</th><th>Found item</th><th>Claimant</th><th></th></tr>
+<section class="block grid-2" style="align-items:start">
+  <div class="card"><h3>Where found items stand</h3>{{ donut(summary.total_found, summary.returned_items, summary.unclaimed_items, 150) }}</div>
+  <div class="card"><h3>Found vs returned by month</h3>
+    {% if monthly %}
+    {% set rows = (monthly|sort(attribute='month'))[-12:] %}
+    {% set mxm = (rows|map(attribute='found_reports')|map('float')|max) or 1 %}
+    <div class="mchart" role="img" aria-label="Found and returned items per month">
+      {% for r in rows %}
+      <div class="m"><div class="pair">
+        <i class="b-found" style="height:{{ [(r.found_reports|float / mxm * 100), 4]|max }}%" title="{{ r.month }}: {{ r.found_reports }} found"><em>{{ r.found_reports }}</em></i>
+        <i class="b-ret" style="height:{{ [(r.returned|float / mxm * 100), 4]|max }}%" title="{{ r.month }}: {{ r.returned }} returned"><em>{{ r.returned }}</em></i>
+      </div><span>{{ r.month }}</span></div>
+      {% endfor %}
+    </div>
+    <ul class="d-legend row"><li><i style="background:var(--brand)"></i><span>Found</span></li><li><i style="background:var(--ok)"></i><span>Returned</span></li></ul>
+    {% else %}<p class="muted" style="margin:0">No monthly data yet.</p>{% endif %}
+  </div>
+</section>
+
+<section class="block"><h2>Pending claims <span class="count">{{ pending|length }}</span></h2>
+<div class="table-wrap"><table><tr><th>Claim</th><th>Found item</th><th>Claimant</th><th>Submitted</th><th></th></tr>
+{% for c in pending %}<tr><td>#{{ c.claim_id }}</td><td>#{{ c.found_id }}</td><td>{{ c.claimant }}</td><td>{{ c.claimed_at|nicedate }}<br><small>{{ c.claimed_at|ago }}</small></td><td><a class="btn small" href="{{ url_for('claim_review', claim_id=c.claim_id) }}">Review</a></td></tr>
+{% else %}<tr><td colspan="5" class="none">No pending claims. All caught up.</td></tr>{% endfor %}</table></div></section>
+
+<section class="block"><h2>Approved, waiting for release <span class="count">{{ to_release|length }}</span></h2>
+<div class="table-wrap"><table><tr><th>Claim</th><th>Found item</th><th>Claimant</th><th></th></tr>
 {% for c in to_release %}<tr><td>#{{ c.claim_id }}</td><td>#{{ c.found_id }}</td><td>{{ c.claimant }}</td>
-<td><form class="inline" method="post" action="{{ url_for('claim_release', claim_id=c.claim_id) }}"><button>Mark as released</button></form></td></tr>
-{% else %}<tr><td colspan="4">None.</td></tr>{% endfor %}</table>
+<td><form class="inline" method="post" action="{{ url_for('claim_release', claim_id=c.claim_id) }}" data-confirm="Hand this item over to {{ c.claimant }}? This can't be undone."><button class="good small">Mark as released</button></form></td></tr>
+{% else %}<tr><td colspan="4" class="none">Nothing waiting.</td></tr>{% endfor %}</table></div></section>
 
-<h3>Found items not yet turned in</h3>
-<table><tr><th>#</th><th>Category</th><th>Found at</th><th>Date</th><th>Store at</th></tr>
-{% for f in unstored %}<tr><td>{{ f.found_id }}</td><td>{{ f.category_name }}</td><td>{{ f.location_name }}</td><td>{{ f.date_found }}</td>
+<section class="block"><h2>Found items not yet turned in <span class="count">{{ unstored|length }}</span></h2>
+<div class="table-wrap"><table><tr><th>#</th><th>Category</th><th>Found at</th><th>Date</th><th>Store at</th></tr>
+{% for f in unstored %}<tr><td>{{ f.found_id }}</td><td>{{ f.category_name }}</td><td>{{ f.location_name }}</td><td>{{ f.date_found|nicedate }}</td>
 <td><form class="inline" method="post" action="{{ url_for('found_store', found_id=f.found_id) }}">
-<select name="storage_id">{% for s in storages %}<option value="{{ s.storage_id }}">{{ s.office_name }}</option>{% endfor %}</select> <button>Mark stored</button></form></td></tr>
-{% else %}<tr><td colspan="5">None.</td></tr>{% endfor %}</table>
+<select name="storage_id">{% for s in storages %}<option value="{{ s.storage_id }}">{{ s.office_name }}</option>{% endfor %}</select> <button class="small">Mark stored</button></form></td></tr>
+{% else %}<tr><td colspan="5" class="none">Everything is stored.</td></tr>{% endfor %}</table></div></section>
 
-<h3>Top locations</h3>
-<table>{% for r in top_locs %}<tr><td>{{ r.location_name }}</td><td>{{ r.report_count }}</td></tr>{% endfor %}</table>
-<h3>Top categories</h3>
-<table>{% for r in top_cats %}<tr><td>{{ r.category_name }}</td><td>{{ r.report_count }}</td></tr>{% endfor %}</table>
-<h3>Monthly recovery</h3>
-<table><tr><th>Month</th><th>Found reports</th><th>Returned</th><th>Recovery %</th><th>Avg hours to return</th></tr>
-{% for r in monthly %}<tr><td>{{ r.month }}</td><td>{{ r.found_reports }}</td><td>{{ r.returned }}</td><td>{{ r.recovery_rate_pct }}</td><td>{{ r.avg_hours_to_return if r.avg_hours_to_return is not none else '—' }}</td></tr>{% endfor %}</table>
-<h3>Recent activity</h3>
-<table><tr><th>When</th><th>What</th><th>ID</th><th>Action</th><th>By user</th></tr>
-{% for l in log %}<tr><td>{{ l.logged_at }}</td><td>{{ l.entity_type }}</td><td>{{ l.entity_id }}</td><td>{{ l.action_taken }}</td><td>{{ l.performed_by_user_id or '—' }}</td></tr>{% endfor %}</table>
+<section class="block grid-2" style="align-items:start">
+  <div class="card"><h3>Top locations</h3>
+    {% set mx = (top_locs|map(attribute='report_count')|max) if top_locs else 1 %}
+    <ul class="bars">{% for r in top_locs %}<li><span>{{ r.location_name }}</span><span class="track"><span class="fill" style="width:{{ (r.report_count / (mx or 1) * 100)|round }}%"></span></span><span class="n">{{ r.report_count }}</span></li>{% else %}<li class="muted">No data yet.</li>{% endfor %}</ul></div>
+  <div class="card"><h3>Top categories</h3>
+    {% set mc = (top_cats|map(attribute='report_count')|max) if top_cats else 1 %}
+    <ul class="bars">{% for r in top_cats %}<li><span>{{ r.category_name }}</span><span class="track"><span class="fill" style="width:{{ (r.report_count / (mc or 1) * 100)|round }}%"></span></span><span class="n">{{ r.report_count }}</span></li>{% else %}<li class="muted">No data yet.</li>{% endfor %}</ul></div>
+</section>
+
+<section class="block"><h2>Monthly recovery</h2>
+<div class="table-wrap"><table><tr><th>Month</th><th>Found reports</th><th>Returned</th><th>Recovery %</th><th>Avg hours to return</th></tr>
+{% for r in monthly %}<tr><td>{{ r.month }}</td><td>{{ r.found_reports }}</td><td>{{ r.returned }}</td><td>{{ r.recovery_rate_pct }}</td><td>{{ r.avg_hours_to_return if r.avg_hours_to_return is not none else '—' }}</td></tr>
+{% else %}<tr><td colspan="5" class="none">No data yet.</td></tr>{% endfor %}</table></div></section>
+
+<section class="block"><h2>Recent activity</h2>
+<div class="table-wrap"><table><tr><th>When</th><th>What</th><th>ID</th><th>Action</th><th>By user</th></tr>
+{% for l in log %}<tr><td>{{ l.logged_at|nicedate }}</td><td>{{ l.entity_type }}</td><td>{{ l.entity_id }}</td><td>{{ l.action_taken }}</td><td>{{ l.performed_by_user_id or '—' }}</td></tr>
+{% else %}<tr><td colspan="5" class="none">No activity yet.</td></tr>{% endfor %}</table></div></section>
 {% endblock %}

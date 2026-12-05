@@ -1,27 +1,122 @@
-{% extends "base.html" %}{% block body %}
-<h2>Browse lost &amp; found</h2>
-<form method="get">
-  <input name="q" placeholder="Keyword" value="{{ f.get('q','') }}" style="width:200px">
-  <select name="kind"><option value="">Lost + found</option>
-    <option value="lost" {{ 'selected' if f.get('kind')=='lost' }}>Lost only</option>
-    <option value="found" {{ 'selected' if f.get('kind')=='found' }}>Found only</option></select>
-  <select name="category"><option value="">All categories</option>
-    {% for c in cats %}<option {{ 'selected' if f.get('category')==c.category_name }}>{{ c.category_name }}</option>{% endfor %}</select>
-  <select name="location"><option value="">All locations</option>
-    {% for l in locs %}<option {{ 'selected' if f.get('location')==l.location_name }}>{{ l.location_name }}</option>{% endfor %}</select>
-  <select name="status"><option value="">Any status</option>
-    {% for s in ['Lost','Matched','Reported','Stored'] %}<option {{ 'selected' if f.get('status')==s }}>{{ s }}</option>{% endfor %}</select>
-  <br>From <input type="date" name="date_from" value="{{ f.get('date_from','') }}" style="width:auto">
-  to <input type="date" name="date_to" value="{{ f.get('date_to','') }}" style="width:auto">
-  <button>Search</button> <a href="{{ url_for('index') }}">Reset</a>
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_charts.html" import donut %}
+{% block title %}Browse{% endblock %}
+{% block body %}
+{% set keys = ['q','kind','category','location','status','date_from','date_to'] %}
+{% set ns = namespace(n=0) %}
+{% for k in keys %}{% if f.get(k) %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}
+<h1 class="sr">Browse lost &amp; found items</h1>
+
+<section class="card hero">
+  <div>
+    <img class="hero-logo" src="{{ url_for('static', filename='img/balikup-wordmark.png') }}" alt="BalikUP">
+    <p class="hero-pitch">Lost something on campus, or found something that isn't yours? Search below or file a report. Owners are verified before anything is handed back.</p>
+    <div class="row">
+      <a class="btn" href="{{ url_for('lost_new') }}">{{ icon('plus') }} Report lost</a>
+      <a class="btn ghost" href="{{ url_for('found_new') }}">{{ icon('gift') }} Report found</a>
+    </div>
+  </div>
+  {% if stats %}<div class="hero-side">
+  <div class="hero-stats">
+    <div><b>{{ stats.total_lost }}</b><span>Lost reports</span></div>
+    <div><b>{{ stats.total_found }}</b><span>Found reports</span></div>
+    <div><b>{{ stats.returned_items }}</b><span>Returned to owners</span></div>
+  </div>
+  <div class="donut-card"><h3>Recovery at a glance</h3>{{ donut(stats.total_found, stats.returned_items, stats.unclaimed_items, 128) }}</div>
+  </div>{% endif %}
+</section>
+
+{% if ns.n == 0 and page == 1 %}
+<div class="how">
+  <div class="card"><span class="n">1</span><div><b>Report</b><span>Tell us what you lost, or turn in what you found.</span></div></div>
+  <div class="card"><span class="n">2</span><div><b>We match</b><span>New reports are compared automatically. Suggestions show up under My items.</span></div></div>
+  <div class="card"><span class="n">3</span><div><b>Verify &amp; collect</b><span>Answer the finder's questions, wait for approval, then pick it up at the office.</span></div></div>
+</div>
+{% endif %}
+
+<form method="get" class="card toolbar" data-autosubmit>
+  <div class="search-row">
+    <div class="search">{{ icon('search', 20) }}<input type="search" name="q" placeholder="Search items, categories or places  (press / to focus)" value="{{ f.get('q','') }}" aria-label="Search"></div>
+    <button>Search</button>
+  </div>
+  <input type="hidden" name="kind" value="{{ f.get('kind','') }}">
+  <div class="tool-row">
+    <div class="tabs" role="group" aria-label="Type">
+      <a href="{{ qurl(kind='') }}" class="{{ 'on' if not f.get('kind') }}">All</a>
+      <a href="{{ qurl(kind='lost') }}" class="{{ 'on' if f.get('kind')=='lost' }}">Lost</a>
+      <a href="{{ qurl(kind='found') }}" class="{{ 'on' if f.get('kind')=='found' }}">Found</a>
+    </div>
+    <div class="tool-right">
+      <select name="sort" aria-label="Sort"><option value="">Newest first</option><option value="oldest" {{ 'selected' if f.get('sort')=='oldest' }}>Oldest first</option></select>
+    </div>
+  </div>
+  <details class="more" {{ 'open' if f.get('category') or f.get('location') or f.get('status') or f.get('date_from') or f.get('date_to') }}>
+    <summary>{{ icon('sliders') }} More filters</summary>
+    <div class="filter-grid">
+      <div><label>Category</label><select name="category"><option value="">All categories</option>
+        {% for c in cats %}<option {{ 'selected' if f.get('category')==c.category_name }}>{{ c.category_name }}</option>{% endfor %}</select></div>
+      <div><label>Location</label><select name="location"><option value="">All locations</option>
+        {% for l in locs %}<option {{ 'selected' if f.get('location')==l.location_name }}>{{ l.location_name }}</option>{% endfor %}</select></div>
+      <div><label>Status</label><select name="status"><option value="">Any status</option>
+        {% for s in ['Lost','Matched','Reported','Stored'] %}<option {{ 'selected' if f.get('status')==s }}>{{ s }}</option>{% endfor %}</select></div>
+      <div><label>From</label><input type="date" name="date_from" value="{{ f.get('date_from','') }}"></div>
+      <div><label>To</label><input type="date" name="date_to" value="{{ f.get('date_to','') }}"></div>
+    </div>
+  </details>
+  {% if ns.n %}<div class="fchips">
+    {% for k, label in [('q','Search'),('kind','Type'),('category','Category'),('location','Location'),('status','Status'),('date_from','From'),('date_to','To')] %}
+      {% if f.get(k) %}<a class="fchip" href="{{ qurl(drop=k) }}" title="Remove this filter">{{ label }}: {{ f.get(k) }} {{ icon('x',14) }}</a>{% endif %}
+    {% endfor %}
+    <a href="{{ url_for('index') }}">Clear all</a>
+  </div>{% endif %}
 </form>
-<p>{{ items|length }} result(s), newest first.</p>
-<table>
-<tr><th>Type</th><th>Item</th><th>Category</th><th>Location</th><th>Date</th><th>Status</th><th>Photo</th></tr>
-{% for i in items %}<tr>
-  <td>{{ i.kind }}</td>
-  <td>{% if i.kind=='found' %}<a href="{{ url_for('found_detail', found_id=i.id) }}">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</td>
-  <td>{{ i.category_name }}</td><td>{{ i.location_name }}</td><td>{{ i.event_date }}</td><td>{{ i.status }}</td>
-  <td>{% if i.photo_url %}<img src="{{ url_for('static', filename=i.photo_url) }}">{% endif %}</td>
-</tr>{% else %}<tr><td colspan="7">Nothing matches. Try fewer filters.</td></tr>{% endfor %}
-</table>{% endblock %}
+
+<div class="results-head">
+  <span><b>{{ total }}</b> result{{ '' if total == 1 else 's' }}{% if total %} &middot; showing {{ (page-1)*per + 1 }}&ndash;{{ (page-1)*per + items|length }}{% endif %}</span>
+  <small>{{ 'Oldest first' if f.get('sort')=='oldest' else 'Newest first' }}</small>
+</div>
+
+<div class="cards">
+{% for i in items %}
+{% set is_found = i.kind=='found' %}
+<{{ 'a' if is_found else 'article' }} class="card item {{ i.kind }}" data-zoom {% if is_found %}href="{{ url_for('found_detail', found_id=i.id) }}"{% endif %}>
+  <div class="thumb">
+    {% if i.photo_url %}<img src="{{ url_for('static', filename=i.photo_url) }}" alt="" loading="lazy">{% else %}<span class="glyph">{{ (i.category_name or '?')[:1] }}</span>{% endif %}
+    <span class="chip kind chip-{{ i.kind }}">{{ i.kind|capitalize }}</span>
+    {% if i.status|lower != i.kind %}<span class="chip st chip-{{ i.status|lower }}">{{ i.status }}</span>{% endif %}
+  </div>
+  <div class="body">
+    <h3 class="item-title">{{ i.title }}</h3>
+    <div class="meta">{{ icon('box',15) }}<span>{{ i.category_name }}</span></div>
+    <div class="meta">{{ icon('pin',15) }}<span>{{ i.location_name }}</span></div>
+    <div class="meta">{{ icon('calendar',15) }}<span>{{ i.event_date|nicedate }} <span class="ago">&middot; {{ i.event_date|ago }}</span></span></div>
+  </div>
+  <div class="foot">
+    {% if is_found %}<span class="cta">View &amp; claim {{ icon('arrow-right',16) }}</span>
+    {% else %}<a class="cta" href="{{ url_for('found_new') }}">I found this {{ icon('arrow-right',16) }}</a>{% endif %}
+  </div>
+</{{ 'a' if is_found else 'article' }}>
+{% else %}
+<div class="card empty">
+  {{ icon('search',44) }}
+  <h3>Nothing matches{% if ns.n %} those filters{% endif %}</h3>
+  <p>{% if ns.n %}Try removing a filter or searching for something broader.{% else %}No reports yet. Be the first to add one.{% endif %}</p>
+  <div class="row">
+    {% if ns.n %}<a class="btn ghost" href="{{ url_for('index') }}">Clear filters</a>{% endif %}
+    <a class="btn" href="{{ url_for('lost_new') }}">Report lost</a>
+    <a class="btn ghost" href="{{ url_for('found_new') }}">Report found</a>
+  </div>
+</div>
+{% endfor %}
+</div>
+
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page > 1 %}<a class="pg" href="{{ qurl(page=page-1) }}">{{ icon('arrow-left',16) }} Prev</a>{% endif %}
+  {% for n in range(1, pages+1) %}
+    {% if n==1 or n==pages or (n-page)|abs <= 1 %}<a class="pg {{ 'on' if n==page }}" href="{{ qurl(page=n) }}" {% if n==page %}aria-current="page"{% endif %}>{{ n }}</a>
+    {% elif (n-page)|abs == 2 %}<span class="gap">&hellip;</span>{% endif %}
+  {% endfor %}
+  {% if page < pages %}<a class="pg" href="{{ qurl(page=page+1) }}">Next {{ icon('arrow-right',16) }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

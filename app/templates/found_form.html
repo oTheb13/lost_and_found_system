@@ -1,17 +1,41 @@
-{% extends "base.html" %}{% block body %}
-<h2>Report a found item</h2>
-<form method="post" enctype="multipart/form-data">
-  <label>Category *</label><select name="category_id">{% for c in cats %}<option value="{{ c.category_id }}">{{ c.category_name }}</option>{% endfor %}</select>
-  <label>Found at *</label><select name="location_id">{% for l in locs %}<option value="{{ l.location_id }}">{{ l.location_name }}</option>{% endfor %}</select>
-  <label>Date &amp; time found *</label><input type="datetime-local" name="date_found" required>
-  <label>Description (private, only admins see this)</label><textarea name="description"></textarea>
-  <label>Color</label><input name="color"><label>Brand</label><input name="brand">
-  <label>Currently stored at</label>
-  <select name="storage_id"><option value="">Not turned in yet</option>{% for s in storages %}<option value="{{ s.storage_id }}">{{ s.office_name }}</option>{% endfor %}</select>
-  <label>Photo</label><input type="file" name="photo" accept="image/*">
-  <h3>Verification questions (only the real owner can answer)</h3>
-  <input name="question1" placeholder="e.g. What is engraved on it?"><br>
-  <input name="question2" placeholder="Question 2 (optional)"><br>
-  <input name="question3" placeholder="Question 3 (optional)">
-  <p><button>Submit found report</button></p>
-</form>{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}Report found{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Report a found item</h1><p>Thanks for turning it in. Keep identifying details private so only the real owner can claim it.</p></div>
+<div class="form-layout">
+<form method="post" enctype="multipart/form-data" class="card">
+  <div class="form-row">
+    <div class="field"><label>Category <span class="req">*</span></label><select name="category_id">{% for c in cats %}<option value="{{ c.category_id }}">{{ c.category_name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Found at <span class="req">*</span></label><select name="location_id">{% for l in locs %}<option value="{{ l.location_id }}">{{ l.location_name }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="field"><label>Date &amp; time found <span class="req">*</span> <span class="hint">Starts at now.</span></label><input type="datetime-local" name="date_found" required></div>
+  <div class="field"><label>Description <span class="hint">Private. Only admins see this.</span></label><textarea name="description" placeholder="What it looks like, condition, anything written on it"></textarea></div>
+  <div class="form-row">
+    <div class="field"><label>Color</label><input name="color"></div>
+    <div class="field"><label>Brand</label><input name="brand"></div>
+  </div>
+  <div class="form-row">
+    <div class="field"><label>Currently stored at</label>
+      <select name="storage_id"><option value="">Not turned in yet</option>{% for s in storages %}<option value="{{ s.storage_id }}">{{ s.office_name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Photo <span class="hint">Optional</span></label><input type="file" name="photo" accept="image/*" data-preview="#found-preview"></div>
+  </div>
+  <div class="preview" id="found-preview" hidden><img alt="Selected photo preview"></div>
+  <fieldset>
+    <legend>Verification questions</legend>
+    <p class="hint">Ask things only the real owner can answer. At least one is recommended.</p>
+    <div class="field"><input name="question1" placeholder="e.g. What is engraved on it?"></div>
+    <div class="field"><input name="question2" placeholder="Question 2 (optional)"></div>
+    <div class="field"><input name="question3" placeholder="Question 3 (optional)"></div>
+  </fieldset>
+  <button>Submit found report</button>
+</form>
+<aside class="card tips">
+  <h3>{{ icon('gift') }} Before you submit</h3>
+  <ul>
+    <li>Don't put the answers in the questions, and don't show them in the photo.</li>
+    <li>If you can, hand the item to an office and pick it in <b>Currently stored at</b>.</li>
+    <li>The public only sees the category, place, date and photo.</li>
+  </ul>
+</aside>
+</div>
+{% endblock %}

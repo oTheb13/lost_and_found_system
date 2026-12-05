@@ -1,13 +1,32 @@
-{% extends "base.html" %}{% block body %}
-<h2>Report a lost item</h2>
-<form method="post" enctype="multipart/form-data">
-  <label>Item name *</label><input name="item_name" required>
-  <label>Category *</label><select name="category_id">{% for c in cats %}<option value="{{ c.category_id }}">{{ c.category_name }}</option>{% endfor %}</select>
-  <label>Last seen at *</label><select name="location_id">{% for l in locs %}<option value="{{ l.location_id }}">{{ l.location_name }}</option>{% endfor %}</select>
-  <label>Date &amp; approx. time lost *</label><input type="datetime-local" name="date_lost" required>
-  <label>Description</label><textarea name="description"></textarea>
-  <label>Distinguishing features (private, only admins see this)</label><textarea name="distinguishing_features"></textarea>
-  <label>Color</label><input name="color"><label>Brand</label><input name="brand">
-  <label>Photo</label><input type="file" name="photo" accept="image/*">
-  <p><button>Submit lost report</button></p>
-</form>{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}Report lost{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Report a lost item</h1><p>The more detail you give, the better we can match it to found items.</p></div>
+<div class="form-layout">
+<form method="post" enctype="multipart/form-data" class="card">
+  <div class="field"><label>Item name <span class="req">*</span></label><input name="item_name" required placeholder="e.g. Black umbrella"></div>
+  <div class="form-row">
+    <div class="field"><label>Category <span class="req">*</span></label><select name="category_id">{% for c in cats %}<option value="{{ c.category_id }}">{{ c.category_name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Last seen at <span class="req">*</span></label><select name="location_id">{% for l in locs %}<option value="{{ l.location_id }}">{{ l.location_name }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="field"><label>Date &amp; approx. time lost <span class="req">*</span> <span class="hint">Starts at now. Change it if it was earlier.</span></label><input type="datetime-local" name="date_lost" required></div>
+  <div class="field"><label>Description</label><textarea name="description" placeholder="Size, condition, anything that stands out"></textarea></div>
+  <div class="field"><label>Distinguishing features <span class="hint">Private. Only admins see this.</span></label><textarea name="distinguishing_features" placeholder="Initials, scratches, stickers, contents"></textarea></div>
+  <div class="form-row">
+    <div class="field"><label>Color</label><input name="color"></div>
+    <div class="field"><label>Brand</label><input name="brand"></div>
+  </div>
+  <div class="field"><label>Photo <span class="hint">Optional, up to 5 MB</span></label><input type="file" name="photo" accept="image/*" data-preview="#lost-preview">
+    <div class="preview" id="lost-preview" hidden><img alt="Selected photo preview"></div></div>
+  <button>Submit lost report</button>
+</form>
+<aside class="card tips">
+  <h3>{{ icon('shield') }} Tips for a good report</h3>
+  <ul>
+    <li>Put what only you would know in <b>Distinguishing features</b>. Admins use it to confirm ownership.</li>
+    <li>Pick the place you last saw it, even if you're not sure.</li>
+    <li>After you submit, possible matches appear under <a href="{{ url_for('my') }}">My items</a>.</li>
+  </ul>
+</aside>
+</div>
+{% endblock %}

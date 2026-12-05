@@ -1,13 +1,16 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}Log in{% endblock %}
 {% block body %}
-<h1>Log in</h1>
-<form method="post">
-  <p><label>UP email<br>
-    <input type="email" name="email" placeholder="name@up.edu.ph" required autofocus></label></p>
-  <p><label>Password<br>
-    <input type="password" name="password" required></label></p>
-  <p><button type="submit">Log in</button></p>
-</form>
-<p>No account yet? <a href="{{ url_for('register') }}">Register</a></p>
-<p><small>Staff? <a href="{{ url_for('admin_login') }}">Admin login</a></small></p>
+<div class="card center-card">
+  <img class="login-logo" src="{{ url_for('static', filename='img/balikup-wordmark.png') }}" alt="BalikUP">
+  <h2 style="text-align:center">Log in</h2>
+  <form method="post">
+    <div class="field"><label>UP email</label><input type="email" name="email" placeholder="name@up.edu.ph" required autofocus autocomplete="username"></div>
+    <div class="field"><label>Password</label><input type="password" name="password" required autocomplete="current-password"></div>
+    <label class="show-pw"><input type="checkbox" data-show-password> Show password</label>
+    <button class="block">Log in</button>
+  </form>
+  <p class="auth-alt">No account yet? <a href="{{ url_for('register') }}">Register</a></p>
+  <p class="auth-alt"><small>Staff? <a href="{{ url_for('admin_login') }}">Admin login</a></small></p>
+</div>
 {% endblock %}

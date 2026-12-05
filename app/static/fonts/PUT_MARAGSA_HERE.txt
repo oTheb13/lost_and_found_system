@@ -1,0 +1,2 @@
+Drop your Maragsa font file here and name it Maragsa.otf (or Maragsa.ttf / Maragsa.woff2).
+If Maragsa is already installed on your PC, the site will use it automatically.

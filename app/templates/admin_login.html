@@ -1,12 +1,16 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}Admin login{% endblock %}
 {% block body %}
-<h1>Admin login</h1>
-<form method="post">
-  <p><label>UP email<br>
-    <input type="email" name="email" placeholder="name@up.edu.ph" required autofocus></label></p>
-  <p><label>Password<br>
-    <input type="password" name="password" required></label></p>
-  <p><button type="submit">Log in as admin</button></p>
-</form>
-<p><small><a href="{{ url_for('login') }}">Back to regular login</a></small></p>
+<div class="card center-card">
+  <img class="login-logo" src="{{ url_for('static', filename='img/balikup-wordmark.png') }}" alt="BalikUP">
+  <h2 style="text-align:center">Admin login</h2>
+  <div class="notice">{{ icon('shield') }}<span>For office staff and administrators only.</span></div>
+  <form method="post" style="margin-top:1rem">
+    <div class="field"><label>UP email</label><input type="email" name="email" placeholder="name@up.edu.ph" required autofocus autocomplete="username"></div>
+    <div class="field"><label>Password</label><input type="password" name="password" required autocomplete="current-password"></div>
+    <label class="show-pw"><input type="checkbox" data-show-password> Show password</label>
+    <button class="block">Log in as admin</button>
+  </form>
+  <p class="auth-alt"><small><a href="{{ url_for('login') }}">Back to regular login</a></small></p>
+</div>
 {% endblock %}

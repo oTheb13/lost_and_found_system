@@ -1,21 +1,33 @@
-{% extends "base.html" %}{% block body %}
-<h2>Review claim #{{ c.claim_id }} ({{ c.status }})</h2>
-<p>Claimant: <b>{{ c.claimant }}</b> · submitted {{ c.claimed_at }}</p>
-<h3>Proof of ownership</h3><p>{{ c.proof_of_ownership }}</p>
-<h3>Verification answers</h3>
-<table><tr><th>Question</th><th>Claimant's answer</th></tr>
-{% for r in qa %}<tr><td>{{ r.question_text }}</td><td>{{ r.answer_text }}</td></tr>{% else %}<tr><td colspan="2">No questions were set.</td></tr>{% endfor %}</table>
-<h3>Found item (private details)</h3>
-<table><tr><th>Description</th><td>{{ c.found_description }}</td></tr>
-<tr><th>Color / brand</th><td>{{ c.found_color or '—' }} / {{ c.found_brand or '—' }}</td></tr>
-<tr><th>Status</th><td>{{ c.found_status }}</td></tr></table>
-{% if lost %}<h3>Claimant's lost report (private details)</h3>
-<table><tr><th>Item</th><td>{{ lost.item_name }}</td></tr>
-<tr><th>Distinguishing features</th><td>{{ lost.distinguishing_features }}</td></tr>
-<tr><th>Color / brand</th><td>{{ lost.color or '—' }} / {{ lost.brand or '—' }}</td></tr></table>{% endif %}
+{% extends "base.html" %}{% from "_icons.html" import icon %}
+{% block title %}Review claim #{{ c.claim_id }}{% endblock %}
+{% block body %}
+<a class="back" href="{{ url_for('admin') }}">{{ icon('arrow-left') }} Back to dashboard</a>
+<div class="page-head"><h1>Review claim #{{ c.claim_id }} <span class="chip chip-{{ c.status|lower }}">{{ c.status }}</span></h1>
+<p>Claimant: <b>{{ c.claimant }}</b>, submitted {{ c.claimed_at|nicedate }}</p></div>
+
+<div class="grid-2" style="align-items:start">
+  <div class="stack">
+    <div class="card"><h3>Proof of ownership</h3><p style="margin:0">{{ c.proof_of_ownership }}</p></div>
+    <div class="card"><h3>Verification answers</h3>
+      {% for r in qa %}<div class="qa"><small>{{ r.question_text }}</small><b>{{ r.answer_text }}</b></div>{% else %}<p class="muted">No questions were set.</p>{% endfor %}
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card"><h3>Found item <span class="hint">private details</span></h3>
+      <table class="kv"><tr><th>Description</th><td>{{ c.found_description }}</td></tr>
+      <tr><th>Color / brand</th><td>{{ c.found_color or '—' }} / {{ c.found_brand or '—' }}</td></tr>
+      <tr><th>Status</th><td>{{ c.found_status }}</td></tr></table></div>
+    {% if lost %}<div class="card"><h3>Claimant's lost report <span class="hint">private details</span></h3>
+      <table class="kv"><tr><th>Item</th><td>{{ lost.item_name }}</td></tr>
+      <tr><th>Distinguishing features</th><td>{{ lost.distinguishing_features }}</td></tr>
+      <tr><th>Color / brand</th><td>{{ lost.color or '—' }} / {{ lost.brand or '—' }}</td></tr></table></div>{% endif %}
+  </div>
+</div>
+
 {% if c.status == 'Pending' %}
-<form class="inline" method="post" action="{{ url_for('claim_decide', claim_id=c.claim_id) }}"><input type="hidden" name="decision" value="Approved"><button>Approve</button></form>
-<form class="inline" method="post" action="{{ url_for('claim_decide', claim_id=c.claim_id) }}"><input type="hidden" name="decision" value="Rejected"><button>Reject</button></form>
+<div class="actions-row">
+  <form class="inline" method="post" action="{{ url_for('claim_decide', claim_id=c.claim_id) }}" data-confirm="Approve this claim? The claimant will be notified and other pending claims on this item will be rejected."><input type="hidden" name="decision" value="Approved"><button class="good">{{ icon('check') }} Approve</button></form>
+  <form class="inline" method="post" action="{{ url_for('claim_decide', claim_id=c.claim_id) }}" data-confirm="Reject this claim?"><input type="hidden" name="decision" value="Rejected"><button class="bad">Reject</button></form>
+</div>
 {% endif %}
-<p><a href="{{ url_for('admin') }}">Back to dashboard</a></p>
 {% endblock %}

@@ -5,8 +5,7 @@ DS 187 Final Project. MySQL/MariaDB database + a bare-bones Flask app.
 ```
 lfms/
 ├─ db/            SQL scripts (schema, views, matching, triggers, seed) + build scripts
-├─ app/           Flask app (routes, templates, static/ CSS+JS+logo, smoke test, import_real_data.py)
-├─ data/          Cleaned office-logbook data (anonymized CSV; the full-names file stays local)
+├─ app/           Flask app (routes, templates, smoke test)
 ├─ README.md
 └─ .gitignore
 ```
@@ -35,59 +34,50 @@ lfms/
      ```
 
      PowerShell blocks `activate`? Run `Set-ExecutionPolicy -Scope Process Bypass` first.
-5. **Create your admin account** (once per database build). Open a **second** terminal inside the `app` folder, then:
+5. Open **http://127.0.0.1:5000** and log in with one of the [test accounts](#test-accounts) below (for example `admin.test@up.edu.ph` / `LfmsTest123` at **http://127.0.0.1:5000/admin/login**).
 
-   ```
-   venv\Scripts\activate
-   flask --app app.py create-account yourname@up.edu.ph
-   ```
+You only need to rebuild the database (step 3) when the `db/` files change or you want clean sample data. Otherwise, start MySQL, run the app, and open the browser.
 
-   It asks for a password twice (nothing shows as you type; minimum 8 characters). MySQL must be running. You should see `Created yourname@up.edu.ph (role: admin).`
-6. Open **http://127.0.0.1:5000**. Students and faculty click **Register**, then **Log in**. Admins log in at **http://127.0.0.1:5000/admin/login**.
+### Test accounts
 
-### Look and feel (BalikUP UI)
+`db/05_seed.sql` creates these **dev-only** accounts. They all use the password **`LfmsTest123`**:
 
-The UI is hand-written, no framework: `app/static/style.css` (colors and fonts are variables at the top), `app/static/js/app.js` (filters, photo preview, confirmations), `app/static/js/zoom.js` (hover lens on cards) and `app/templates/` (all pages extend `base.html`; `_icons.html` and `_charts.html` are shared snippets). The font is Google Sans Flex (SIL Open Font License), shipped as `app/static/fonts/GoogleSansFlex.woff2`, so no internet is needed. To make the letters softer, raise `--rond-head` at the top of `style.css`. The "BalikUP" wordmark images are in `app/static/img/`.
+| Email                      | Role      | Log in at      |
+| -------------------------- | --------- | -------------- |
+| `admin.test@up.edu.ph`     | admin     | `/admin/login` |
+| `personnel.test@up.edu.ph` | personnel | `/admin/login` |
+| `juan.test@up.edu.ph`      | student   | `/login`       |
+| `maria.test@up.edu.ph`     | student   | `/login`       |
+| `pedro.test@up.edu.ph`     | faculty   | `/login`       |
+| `staff.test@up.edu.ph`     | staff     | `/login`       |
 
-### Load the real logbook data (optional)
+The password and its hashes are public in this repo. **Never load this seed on a real or deployed database.** Don't reuse a real password for these accounts either.
 
-`data/real_data_anonymized.csv` holds the cleaned office logbook (claimed items, found items, lost reports) with names reduced to initials. To replace the sample data with it, with MySQL running, inside `app/`:
+What each role can do:
 
-```
-python import_real_data.py            # preview, writes nothing
-python import_real_data.py --apply    # asks you to type YES
-```
+| Role                      | Can do                                                |
+| ------------------------- | ----------------------------------------------------- |
+| admin                     | review claims, release items, mark stored, dashboard  |
+| personnel                 | same as admin (uses the admin login)                  |
+| student / faculty / staff | report lost and found items, claim items, see matches |
 
-`--apply` deletes every report, claim, match, notification and audit-log row and the sample users, then imports the logbook. Accounts created with `register` or `create-account` are kept, and re-running the import gives the same result. Logbook people become accounts that cannot log in. New places in the CSV (Atrium, Field, ...) are added to the `location` table.
-
-The full-names file is **not in Git** (`data/real_data.csv` is git-ignored because it holds real people's names). If you have it, put it in `data/` and the importer uses it automatically instead of the anonymized one. After importing, `smoke_test.py` will not pass because it expects the sample data: run `db\build.bat` first to get the sample data back.
-
-Notes: the logbook only records the day an item was claimed, so imported items show 0 hours to return, and the public Browse page lists only items that are still unclaimed.
+Keep the first four users in `05_seed.sql` in this order: the sample reports in the seed and `smoke_test.py` refer to them by ID (1 = admin, 2 and 3 = students, 4 = faculty).
 
 ### Accounts and login
 
 - **Only emails ending in `@up.edu.ph`** can register or log in (exact domain; lookalikes like `@up.edu.ph.evil.com` and subdomains are rejected).
 - **Users** register at `/register` and log in at `/login`. Self-registered accounts get the role `student`.
 - **Admins** (roles `admin` and `personnel`) log in only at `/admin/login`. The two logins are separate: an admin account is rejected at `/login`, and a user account is rejected at `/admin/login`.
-- Registration can never create an admin. Admins, faculty, and staff accounts are made from the terminal:
+- Registration can never create an admin. To make extra admin, faculty, or staff accounts (or reset a password), use the terminal command, inside `app/` with the venv active and MySQL running:
 
   ```
+  venv\Scripts\activate
   flask --app app.py create-account someone@up.edu.ph --role admin
   ```
 
-  Roles: `student`, `faculty`, `staff`, `personnel`, `admin` (default is `admin`). Running it for an email that already exists resets that account's password and role. Run it inside `app/` with the venv active and MySQL running.
+  Roles: `student`, `faculty`, `staff`, `personnel`, `admin` (default is `admin`). It asks for a password twice (nothing shows as you type; minimum 8 characters). Running it for an email that already exists resets that account's password and role.
 - Passwords are stored hashed (`werkzeug.security`), never in plain text.
 - Before any real deployment, set a real secret key: `SECRET_KEY=a-long-random-string` (PowerShell: `$env:SECRET_KEY="..."; python app.py`). The built-in default is for development only.
-
-### Sample data
-
-`05_seed.sql` contains sample users (an admin, two students, a faculty member) so the demo data has owners, but they **cannot log in**: their stored passwords are placeholders and their emails may not be `@up.edu.ph`. Create your own accounts as described above. What each role can do:
-
-| Role       | Can do                                               |
-| ---------- | ---------------------------------------------------- |
-| admin      | review claims, release items, mark stored, dashboard |
-| personnel  | same as admin (uses the admin login)                 |
-| student / faculty / staff | report lost and found items, claim items, see matches |
 
 ### Mac / Linux
 
@@ -95,24 +85,25 @@ Notes: the logbook only records the day an item was claimed, so imported items s
 brew install mysql python && brew services start mysql      # Linux: apt install mysql-server python3-venv
 bash db/build.sh
 cd app && python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt && python app.py
-# in a second terminal, to create your admin account:
-cd app && source venv/bin/activate && flask --app app.py create-account yourname@up.edu.ph
+# optional, in a second terminal, to create an extra account:
+cd app && source venv/bin/activate && flask --app app.py create-account someone@up.edu.ph
 ```
 
 ## Troubleshooting
 
-| Problem                                                                      | Fix                                                                                                                                           |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `No module named 'pymysql'`                                                  | You skipped `pip install -r requirements.txt`, or used a different Python. Use `run_app.bat`.                                                 |
-| `Can't connect to MySQL server`                                              | XAMPP MySQL isn't started (must be green), or port 3306 is taken.                                                                             |
-| `Access denied for user 'root'`                                              | Your root has a password. Set env vars: `DB_PASS=yourpassword` (see below).                                                                   |
-| `Unknown database 'lfms'`                                                    | Step 3 wasn't done. Run `db\build.bat`.                                                                                                       |
-| `requirements.txt` not found                                                 | Your terminal isn't in the `app` folder. Run `dir`: you should see `app.py`.                                                                  |
-| Browser says "This site can't be reached" / "refused to connect"             | The app isn't running. Start it with `run_app.bat` (or `python app.py`) and wait for `Running on http://127.0.0.1:5000`.                       |
-| "Invalid email or password" with the right password                          | Wrong login page (admins use `/admin/login`, everyone else `/login`), or the email isn't `@up.edu.ph`. Sample-data users have no valid password. |
-| `Working outside of request context` in a script                             | Database helpers need a Flask request context. Wrap the code in `with app.test_request_context():` (see `create_account` in `app.py`).         |
-| MySQL Workbench says `Unknown system variable 'explain_json_format_version'` | New Workbench vs XAMPP's MariaDB mismatch. Not your fault. Use phpMyAdmin (XAMPP > MySQL **Admin**), DBeaver, or the XAMPP **Shell** instead. |
-| Photos disappear                                                             | Uploads are saved in `app/static/uploads/` (git-ignored, local only).                                                                         |
+| Problem                                                                      | Fix                                                                                                                                                  |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `No module named 'pymysql'`                                                  | You skipped `pip install -r requirements.txt`, or used a different Python. Use `run_app.bat`.                                                        |
+| `Can't connect to MySQL server`                                              | XAMPP MySQL isn't started (must be green), or port 3306 is taken.                                                                                    |
+| `Access denied for user 'root'`                                              | Your root has a password. Set env vars: `DB_PASS=yourpassword` (see below).                                                                          |
+| `Unknown database 'lfms'`                                                    | Step 3 wasn't done. Run `db\build.bat`.                                                                                                              |
+| `requirements.txt` not found                                                 | Your terminal isn't in the `app` folder. Run `dir`: you should see `app.py`.                                                                         |
+| `'venv\Scripts\activate' is not recognized`                                  | Your terminal isn't in the `app` folder, or `venv` doesn't exist yet. Run the manual commands in Quick start step 4 (`python -m venv venv` first).   |
+| Browser says "This site can't be reached" / "refused to connect"             | The app isn't running. Start it with `run_app.bat` (or `python app.py`) and wait for `Running on http://127.0.0.1:5000`.                              |
+| "Invalid email or password" with the right password                          | Wrong login page (admins use `/admin/login`, everyone else `/login`), the email isn't `@up.edu.ph`, or the database was rebuilt and the account is gone. |
+| `Working outside of request context` in a script                             | Database helpers need a Flask request context. Wrap the code in `with app.test_request_context():` (see `create_account` in `app.py`).                |
+| MySQL Workbench says `Unknown system variable 'explain_json_format_version'` | New Workbench vs XAMPP's MariaDB mismatch. Not your fault. Use phpMyAdmin (XAMPP > MySQL **Admin**), DBeaver, or the XAMPP **Shell** instead.        |
+| Photos disappear                                                             | Uploads are saved in `app/static/uploads/` (git-ignored, local only).                                                                                |
 
 ### DB connection settings
 
@@ -120,14 +111,14 @@ Defaults match XAMPP. Override with environment variables if yours differ: `DB_H
 
 ## Database files (`db/`, run in order)
 
-| File              | What                                                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `01_schema.sql`   | Tables, PK/FK, constraints, indexes. **Drops and recreates `lfms`** (dev only, and it deletes every account, so re-run `create-account` after rebuilding).   |
-| `02_views.sql`    | Public views (hide private details) + admin dashboard/analytics views                                                                                         |
-| `03_matching.sql` | `sp_suggest_matches_for_lost/found` (weighted score, threshold 40)                                                                                            |
-| `04_triggers.sql` | Activity log, notifications, status changes, auto-matching                                                                                                    |
-| `05_seed.sql`     | Sample data (replace placeholder locations with the official list)                                                                                            |
-| `lfms_all.sql`    | All five above joined, as a one-shot fallback. **Don't edit it.** Regenerate after changing a 0x file: `cat db/0*.sql > db/lfms_all.sql` (Git Bash/Mac/Linux) |
+| File              | What                                                                                                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `01_schema.sql`   | Tables, PK/FK, constraints, indexes. **Drops and recreates `lfms`** (dev only). Rebuilding deletes every account you created by registering or with `create-account`; the test accounts come back. |
+| `02_views.sql`    | Public views (hide private details) + admin dashboard/analytics views                                                                                                                        |
+| `03_matching.sql` | `sp_suggest_matches_for_lost/found` (weighted score, threshold 40)                                                                                                                           |
+| `04_triggers.sql` | Activity log, notifications, status changes, auto-matching                                                                                                                                   |
+| `05_seed.sql`     | Sample data, including the dev-only [test accounts](#test-accounts) (replace placeholder locations with the official list)                                                                   |
+| `lfms_all.sql`    | All five above joined, as a one-shot fallback. **Don't edit it.** Regenerate after changing a 0x file: `cat db/0*.sql > db/lfms_all.sql` (Git Bash/Mac/Linux) or `copy /b db\0*.sql db\lfms_all.sql` (Windows cmd) |
 
 ## Team workflow
 
@@ -144,7 +135,7 @@ Defaults match XAMPP. Override with environment variables if yours differ: `DB_H
 
   Then open a Pull Request on GitHub. One teammate reviews before merging.
 
-- Before every PR: run `db\build.bat`, then `python smoke_test.py` (inside `app/`). If either fails, don't merge. (The smoke test writes rows, and it needs the sample data, so rebuild the DB before and after; it logs in by writing the session, since real login needs a password.)
+- Before every PR: run `db\build.bat`, then `python smoke_test.py` (inside `app/`). If either fails, don't merge. The smoke test skips the login page and writes the session directly (see `login()` in `smoke_test.py`), so it doesn't need passwords. It writes rows, so rebuild the DB afterwards to get clean sample data.
 - Pull often: `git checkout main && git pull`.
 - To avoid merge conflicts, tell the group chat before editing a file someone else is working in.
 - The app records who acted in the audit log by setting `@current_user_id` per connection (`app/db.py`). Keep that when adding routes. Code that runs outside a web request (like the `create-account` command) must wrap its database calls in `with app.test_request_context():`.
@@ -166,15 +157,14 @@ Defaults match XAMPP. Override with environment variables if yours differ: `DB_H
 ## Where to help (suggested split)
 
 - **Auth extras**: email verification (confirmation link), password reset, login rate limiting, CSRF protection. (Real login, registration, separate admin login, and the `@up.edu.ph` restriction are done.)
-- **UI**: done (BalikUP card-grid redesign). Open: a public item name for found items, a real 404 for photos, accessibility pass.
-- **Admin extras**: manage users/reports/claims. (Approving a claim now auto-rejects the other pending claims on that item.)
+- **Admin extras**: manage users/reports/claims; auto-reject other pending claims when one is approved.
 - **Database**: add `released_by_admin_id` to `claim`, a public `item_name` for found items, more indexes and EXPLAIN checks.
-- **Docs and demo**: final report, slides, ERD updates.
 
 ## Known gaps
 
 - No CSRF protection or login rate limiting.
 - The `@up.edu.ph` check only looks at the text of the email; emails are not verified, so someone could register with an address they don't own.
+- The seed test accounts share a publicly known password (dev only, see [Test accounts](#test-accounts)).
 - Found items have no public title, so keyword search on them only matches category/location. Searching the private description would leak hidden details.
 - The schema stores `reviewed_by_admin_id` but not *who released* the item.
 
